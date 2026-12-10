@@ -62,9 +62,26 @@ def test_user_messages_are_redirected_to_stderr(capsys):
     assert "default output survives" not in captured.out
 
 
-def test_colablinter_messages_are_not_printed_to_stderr(capfd):
+def test_colablinter_messages_are_not_printed_to_stderr(capsys):
     logger.info("only stdout")
 
-    captured = capfd.readouterr()
+    captured = capsys.readouterr()
     assert captured.out.count("only stdout") == 1
     assert "only stdout" not in captured.err
+
+
+def test_custom_handlers_receive_colablinter_messages():
+    messages = []
+    handler_id = global_logger.add(
+        lambda message: messages.append(str(message)),
+        format="{message}",
+        level="INFO",
+    )
+
+    try:
+        logger.info("colablinter message")
+
+        assert len(messages) == 1
+        assert "colablinter message" in messages[0]
+    finally:
+        global_logger.remove(handler_id)
