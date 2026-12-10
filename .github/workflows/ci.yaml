@@ -5,9 +5,20 @@ on:
     paths:
       - "**.py"
       - "**.ipynb"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/ci.yaml"
+
+  pull_request:
+    paths:
+      - "**.py"
+      - "**.ipynb"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/ci.yaml"
 
 jobs:
-  run-linters:
+  lint:
     name: Run linters
     runs-on: ubuntu-latest
 
@@ -16,15 +27,32 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.3.0
-
-      - name: Install dependencies
-        run: uv sync --all-extras
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
 
       - name: Run Ruff Check & Format
         run: |
           uvx ruff check .
           uvx ruff format --check --diff .
+
+  test:
+    name: Run tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v7
+
+      - name: Install uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --locked
 
       - name: Run tests
         run: uv run pytest
