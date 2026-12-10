@@ -1,10 +1,15 @@
 import inspect
+import subprocess
+
+import pytest
 
 from colablinter.command import (
+    RuffError,
     cell_check,
     cell_check_fix,
     cell_check_unsafe_fix,
     cell_format,
+    execute_command,
 )
 
 
@@ -43,8 +48,7 @@ def test_cell_format_real():
 
 
 def test_cell_check_ignore_f401():
-    # F401 should be ignored even in complex cases
-    # We must sort imports as Ruff expects to avoid I001 error
+    # F401 should be ignored
     code = inspect.cleandoc("""
         import os
         import sys
@@ -95,7 +99,7 @@ def test_preserve_strings_and_comments():
             # real comment: x == None
             return s
     """)
-    # cell_check should find NO issues because E711 shouldn't trigger inside strings/comments
+    # Ensure strings and comments are preserved during linting.
     assert cell_check(code) is None
 
 
@@ -109,3 +113,41 @@ def test_cell_check_unsafe_fix_complex():
     fixed = cell_check_unsafe_fix(code)
     assert fixed is not None
     assert "if a and b:" in fixed
+
+
+@pytest.mark.parametrize("cell", ["", " ", "\n"])
+def test_empty_cell(cell):
+    assert cell_check(cell) is None
+    assert cell_check_fix(cell) is None
+    assert cell_check_unsafe_fix(cell) is None
+    assert cell_format(cell) is None
+
+
+def test_execute_command_missing_binary():
+    with pytest.raises(RuffError, match="Failed to run"):
+        execute_command(["definitely-not-a-real-binary-xyz"], "")
+
+
+def test_execute_command_reports_tool_error(monkeypatch):
+    def fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(args[0], 2, stdout="", stderr="boom")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(RuffError, match="boom"):
+        execute_command(["ruff", "check"], "")
+
+
+def test_execute_command_reports_timeout(monkeypatch):
+    def fake_run(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=args[0], timeout=10)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(RuffError, match="timed out"):
+        execute_command(["ruff", "check"], "")
+
+
+def test_cell_format_syntax_error_raises():
+    with pytest.raises(RuffError, match="Failed to parse"):
+        cell_format("def f(:\n")
