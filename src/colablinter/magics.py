@@ -24,6 +24,7 @@ class ColabLinterMagics(Magics):
 
     @cell_magic
     def clcheck(self, line: str, cell: str) -> None:
+        """Check a cell and execute the original code."""
         if self._is_processing:
             return
 
@@ -51,6 +52,7 @@ class ColabLinterMagics(Magics):
 
     @cell_magic
     def clunsafefix(self, line: str, cell: str) -> None:
+        """Apply unsafe fixes and execute the updated code."""
         if self._is_processing:
             return
 
@@ -83,6 +85,7 @@ class ColabLinterMagics(Magics):
 
     @line_magic
     def clautofix(self, line: str) -> None:
+        """Enable or disable automatic formatting before cell execution."""
         action = line.strip().lower()
         if action == "on":
             self.enable_autofix()
@@ -109,6 +112,7 @@ class ColabLinterMagics(Magics):
             raise RuntimeError("IPython shell is not initialized.")
 
         self._is_processing = True
+        # Temporarily unregister the callback to prevent recursive auto-fixing.
         if self._is_autofix_active:
             self._unregister()
 
@@ -130,9 +134,7 @@ class ColabLinterMagics(Magics):
         ):
             return
 
-        # Inline magics, shell escapes (e.g. `x = 1\n!ls` or `files = !ls`)
-        # and other non-Python lines make ruff fail to parse the cell.
-        # Skip them quietly instead of logging a formatter error on every run.
+        # Skip cells containing syntax that cannot be parsed as Python.
         try:
             ast.parse(stripped_cell)
         except SyntaxError:
@@ -165,6 +167,7 @@ class ColabLinterMagics(Magics):
         if self.shell is None:
             raise RuntimeError("IPython shell is not initialized.")
 
+        # Remove existing registrations first to prevent duplicate callbacks.
         self._unregister()
         with contextlib.suppress(Exception):
             self.shell.events.register("pre_run_cell", self._autofix)
@@ -173,5 +176,6 @@ class ColabLinterMagics(Magics):
         if self.shell is None:
             raise RuntimeError("IPython shell is not initialized.")
 
+        # Ignore errors when the callback is not currently registered.
         with contextlib.suppress(Exception):
             self.shell.events.unregister("pre_run_cell", self._autofix)

@@ -6,11 +6,11 @@
 
 ## Magic Commands
 
-| Command             | Description                                                                                                                  |
-| :------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
-| **`%clautofix`**    | Enables or disables automatic fixing and formatting when cells are run, including import sorting and execution time display. |
-| **`%%clcheck`**     | Displays a linting report for the current cell before executing it.                                                          |
-| **`%%clunsafefix`** | Checks the current cell and applies unsafe fixes that may change code behavior.                                              |
+| Command             | Description                                                                    |
+| :------------------ | :----------------------------------------------------------------------------- |
+| **`%clautofix`**    | Enables or disables automatic linting fixes and formatting when cells are run. |
+| **`%%clcheck`**     | Checks the current cell and displays linting reports before execution.         |
+| **`%%clunsafefix`** | Applies both safe and unsafe fixes before executing the current cell.          |
 
 The cell's code is executed after processing, where applicable, preserving the usual notebook workflow.
 
@@ -112,7 +112,7 @@ note: This is an unsafe fix and may change runtime behavior
 
 ### 3. Unsafe Fixes (`%%clunsafefix`)
 
-Use `%%clunsafefix` to apply Ruff's unsafe fixes in addition to regular linting fixes. These fixes may change code behavior, so review the result before relying on it.
+Use `%%clunsafefix` to apply unsafe fixes in addition to safe fixes. Unsafe fixes may change code behavior, so review the result before relying on it.
 
 ```python
 %%clunsafefix
@@ -168,4 +168,4 @@ These exceptions support common notebook workflows but may also hide genuine iss
 
 ### Cells with Magic or Shell Commands
 
-`ruff` cannot parse IPython magics, shell escapes, or help syntax, so `%clautofix` skips any cell that contains them. Examples include `!ls`, `files = !ls`, `%time f()`, and `foo?`. Cells with invalid Python syntax are skipped as well. This avoids formatter errors on cells that are not pure Python.
+`ruff` cannot parse IPython magics, shell escapes, or help syntax. Therefore, `%clautofix` skips cells containing these constructs, such as `!ls`, `files = !ls`, `%time f()`, and `foo?`. Cells with invalid Python syntax are also skipped.
