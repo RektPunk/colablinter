@@ -1,6 +1,9 @@
+from types import SimpleNamespace
+
 import pytest
 from IPython.core.interactiveshell import ExecutionInfo, InteractiveShell
 
+from colablinter.command import RuffError
 from colablinter.magics import ColabLinterMagics
 
 
@@ -16,9 +19,12 @@ def magics(shell):
 
 def test_clcheck_integration(magics, monkeypatch):
     cells_run = []
-    monkeypatch.setattr(
-        magics.shell, "run_cell", lambda cell, **kwargs: cells_run.append(cell)
-    )
+
+    def run_cell(cell, **kwargs):
+        cells_run.append(cell)
+        return SimpleNamespace(success=True)
+
+    monkeypatch.setattr(magics.shell, "run_cell", run_cell)
 
     logs = []
     monkeypatch.setattr("colablinter.magics.logger.info", lambda msg: logs.append(msg))
@@ -29,11 +35,169 @@ def test_clcheck_integration(magics, monkeypatch):
     assert "f'test'" in cells_run
 
 
+def test_clcheck_failure_does_not_report_success(magics, monkeypatch):
+    monkeypatch.setattr(
+        magics.shell,
+        "run_cell",
+        lambda cell, **kwargs: SimpleNamespace(success=False),
+    )
+
+    infos = []
+    warnings = []
+    monkeypatch.setattr("colablinter.magics.logger.info", infos.append)
+    monkeypatch.setattr("colablinter.magics.logger.warning", warnings.append)
+
+    magics.clcheck("", "1/0")
+
+    assert not any("Check completed" in message for message in infos)
+    assert warnings
+
+
+def test_clcheck_success_reports_success(magics, monkeypatch):
+    monkeypatch.setattr(
+        magics.shell,
+        "run_cell",
+        lambda cell, **kwargs: SimpleNamespace(success=True),
+    )
+
+    successes = []
+    warnings = []
+    monkeypatch.setattr("colablinter.magics.logger.success", successes.append)
+    monkeypatch.setattr("colablinter.magics.logger.warning", warnings.append)
+
+    magics.clcheck("", "x = 1")
+
+    assert any("No issues found" in message for message in successes)
+    assert warnings == []
+
+
+def test_clunsafefix_success_reports_success(magics, monkeypatch):
+    monkeypatch.setattr(
+        magics.shell,
+        "run_cell",
+        lambda cell, **kwargs: SimpleNamespace(success=True),
+    )
+
+    successes = []
+    warnings = []
+    monkeypatch.setattr("colablinter.magics.logger.success", successes.append)
+    monkeypatch.setattr("colablinter.magics.logger.warning", warnings.append)
+
+    magics.clunsafefix("", "x is 'a'")
+
+    assert any("Unsafe fixes applied" in message for message in successes)
+    assert warnings == []
+
+
+def test_clcheck_linter_failure_still_executes_cell(magics, monkeypatch):
+    def boom(cell):
+        raise RuffError("boom")
+
+    monkeypatch.setattr("colablinter.magics.cell_check", boom)
+
+    cells_run = []
+
+    def run_cell(cell, **kwargs):
+        cells_run.append(cell)
+        return SimpleNamespace(success=True)
+
+    monkeypatch.setattr(magics.shell, "run_cell", run_cell)
+
+    infos = []
+    errors = []
+    monkeypatch.setattr("colablinter.magics.logger.info", infos.append)
+    monkeypatch.setattr("colablinter.magics.logger.error", errors.append)
+
+    magics.clcheck("", "x = 1")
+
+    assert errors
+    assert not any("Check completed" in message for message in infos)
+    assert not any("No issues found" in message for message in infos)
+    assert cells_run == ["x = 1"]
+
+
+def test_clunsafefix_linter_failure_runs_original_cell(magics, monkeypatch):
+    def boom(cell):
+        raise RuffError("boom")
+
+    monkeypatch.setattr("colablinter.magics.cell_check_unsafe_fix", boom)
+
+    cells_run = []
+
+    def run_cell(cell, **kwargs):
+        cells_run.append(cell)
+        return SimpleNamespace(success=True)
+
+    monkeypatch.setattr(magics.shell, "run_cell", run_cell)
+    monkeypatch.setattr(magics.shell, "set_next_input", lambda code, replace: None)
+
+    infos = []
+    errors = []
+    monkeypatch.setattr("colablinter.magics.logger.info", infos.append)
+    monkeypatch.setattr("colablinter.magics.logger.error", errors.append)
+
+    magics.clunsafefix("", "x = 1")
+
+    assert errors
+    assert not any("fixes" in message.lower() for message in infos)
+    assert cells_run == ["x = 1"]
+
+
+def test_autofix_formatter_failure_does_not_crash(magics, monkeypatch):
+    def boom(cell):
+        raise RuffError("Failed to parse cell:1:7")
+
+    monkeypatch.setattr("colablinter.magics.cell_format", boom)
+
+    next_inputs = []
+    monkeypatch.setattr(
+        magics.shell, "set_next_input", lambda code, replace: next_inputs.append(code)
+    )
+
+    errors = []
+    monkeypatch.setattr("colablinter.magics.logger.error", errors.append)
+
+    info = ExecutionInfo("x = 1", False, False, True, "cell_id")
+    magics._autofix(info)
+
+    assert errors
+    assert next_inputs == []
+
+
+@pytest.mark.parametrize(
+    "cell",
+    [
+        "x = 1\n!ls\n",
+        "files = !ls",
+        "x = 1\n%time f()",
+        "foo?",
+        "def f(:",
+    ],
+)
+def test_autofix_skips_non_python_cells(magics, monkeypatch, cell):
+    next_inputs = []
+    monkeypatch.setattr(
+        magics.shell, "set_next_input", lambda code, replace: next_inputs.append(code)
+    )
+
+    errors = []
+    monkeypatch.setattr("colablinter.magics.logger.error", errors.append)
+
+    info = ExecutionInfo(cell, False, False, True, "cell_id")
+    magics._autofix(info)
+
+    assert errors == []
+    assert next_inputs == []
+
+
 def test_clunsafefix_integration(magics, monkeypatch):
     cells_run = []
-    monkeypatch.setattr(
-        magics.shell, "run_cell", lambda cell, **kwargs: cells_run.append(cell)
-    )
+
+    def run_cell(cell, **kwargs):
+        cells_run.append(cell)
+        return SimpleNamespace(success=True)
+
+    monkeypatch.setattr(magics.shell, "run_cell", run_cell)
 
     next_inputs = []
     monkeypatch.setattr(
@@ -67,3 +231,44 @@ def test_autofix_event_integration(magics, monkeypatch):
 
     assert len(next_inputs) == 1
     assert "x = 1 + 2" in next_inputs[0]
+
+
+def test_execute_prevents_reentrant_execution(magics, monkeypatch):
+    magics._is_processing = True
+
+    result = magics._execute("x = 1")
+
+    assert result is None
+
+
+def test_execute_resets_processing_after_exception(magics, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("execution failed")
+
+    monkeypatch.setattr(magics.shell, "run_cell", boom)
+
+    with pytest.raises(RuntimeError, match="execution failed"):
+        magics._execute("x = 1")
+
+    assert magics._is_processing is False
+
+
+def test_autofix_returns_early_when_no_fixes(magics, monkeypatch):
+    monkeypatch.setattr(
+        "colablinter.magics.cell_check_fix",
+        lambda cell: None,
+    )
+    formatter_called = False
+
+    def format_cell(cell):
+        nonlocal formatter_called
+        formatter_called = True
+        return cell
+
+    monkeypatch.setattr("colablinter.magics.cell_format", format_cell)
+    errors = []
+    monkeypatch.setattr("colablinter.magics.logger.error", errors.append)
+    magics._autofix(ExecutionInfo("x = 1", False, False, True, "cell_id"))
+
+    assert formatter_called is False
+    assert errors

@@ -6,11 +6,11 @@
 
 ## Magic Commands
 
-| Command             | Description                                                                                                                     |
-| :------------------ | :------------------------------------------------------------------------------------------------------------------------------ |
-| **`%clautofix`**    | Enables or disables automatic fixing and formatting before cell execution, including import sorting and execution time display. |
-| **`%%clcheck`**     | Displays a linting report for the current cell before executing it.                                                             |
-| **`%%clunsafefix`** | Checks the current cell and applies unsafe fixes that may change code behavior.                                                 |
+| Command             | Description                                                                                                                  |
+| :------------------ | :--------------------------------------------------------------------------------------------------------------------------- |
+| **`%clautofix`**    | Enables or disables automatic fixing and formatting when cells are run, including import sorting and execution time display. |
+| **`%%clcheck`**     | Displays a linting report for the current cell before executing it.                                                          |
+| **`%%clunsafefix`** | Checks the current cell and applies unsafe fixes that may change code behavior.                                              |
 
 The cell's code is executed after processing, where applicable, preserving the usual notebook workflow.
 
@@ -34,7 +34,7 @@ Automatic fixing is enabled by default after loading the extension.
 
 ### 1. Automatic Fixing (`%clautofix`)
 
-The `%clautofix` line magic automatically fixes and formats code before each cell is executed.
+The `%clautofix` line magic automatically fixes and formats code when a cell is run.
 
 **Before:**
 
@@ -166,6 +166,6 @@ These exceptions support common notebook workflows but may also hide genuine iss
 
 ## Known Caveats & Troubleshooting
 
-### Magic and Terminal Commands
+### Cells with Magic or Shell Commands
 
-When %clautofix is enabled, automatic formatting is temporarily suppressed during the final execution of magic and terminal commands to prevent repeated formatting or linting.
+`ruff` cannot parse IPython magics, shell escapes, or help syntax, so `%clautofix` skips any cell that contains them. Examples include `!ls`, `files = !ls`, `%time f()`, and `foo?`. Cells with invalid Python syntax are skipped as well. This avoids formatter errors on cells that are not pure Python.

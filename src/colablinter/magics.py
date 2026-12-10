@@ -1,10 +1,12 @@
+import ast
 import contextlib
 import time
 
-from IPython.core.interactiveshell import ExecutionInfo
+from IPython.core.interactiveshell import ExecutionInfo, ExecutionResult
 from IPython.core.magic import Magics, cell_magic, line_magic, magics_class
 
 from colablinter.command import (
+    RuffError,
     cell_check,
     cell_check_fix,
     cell_check_unsafe_fix,
@@ -27,16 +29,25 @@ class ColabLinterMagics(Magics):
 
         start_time = time.perf_counter()
         stripped_cell = cell.strip()
-        report = cell_check(stripped_cell)
-        if report:
-            logger.info(report)
-            msg = "Check completed"
+        msg = None
+        try:
+            report = cell_check(stripped_cell)
+        except RuffError as exc:
+            logger.error(f"Linter check failed: {exc}")
         else:
-            msg = "No issues found"
+            if report:
+                logger.info(report)
+                msg = "Check completed"
+            else:
+                msg = "No issues found"
 
-        self._execute(stripped_cell)
+        result = self._execute(stripped_cell)
         duration = time.perf_counter() - start_time
-        logger.success(f"✔ {msg} ({duration:.3f}s)")
+        if result is not None and result.success:
+            if msg is not None:
+                logger.success(f"✔ {msg} ({duration:.3f}s)")
+        else:
+            logger.warning("Cell execution failed; see the traceback above.")
 
     @cell_magic
     def clunsafefix(self, line: str, cell: str) -> None:
@@ -48,36 +59,51 @@ class ColabLinterMagics(Magics):
 
         start_time = time.perf_counter()
         stripped_cell = cell.strip()
-        fixed_code = cell_check_unsafe_fix(stripped_cell)
-        if fixed_code and fixed_code != stripped_cell:
-            code = fixed_code
-            msg = "Unsafe fixes applied"
+        code = stripped_cell
+        msg = None
+        try:
+            fixed_code = cell_check_unsafe_fix(stripped_cell)
+        except RuffError as exc:
+            logger.error(f"Linter check failed: {exc}")
         else:
-            code = stripped_cell
-            msg = "No fixes needed"
+            if fixed_code and fixed_code != stripped_cell:
+                code = fixed_code
+                msg = "Unsafe fixes applied"
+            else:
+                msg = "No fixes needed"
 
-        self._execute(code)
+        result = self._execute(code)
         self.shell.set_next_input(code, replace=True)
         duration = time.perf_counter() - start_time
-        logger.success(f"✔ {msg} ({duration:.3f}s)")
+        if result is not None and result.success:
+            if msg is not None:
+                logger.success(f"✔ {msg} ({duration:.3f}s)")
+        else:
+            logger.warning("Cell execution failed; see the traceback above.")
 
     @line_magic
     def clautofix(self, line: str) -> None:
         action = line.strip().lower()
         if action == "on":
-            self._is_autofix_active = True
-            self._register()
+            self.enable_autofix()
             logger.info("Auto-fix activated for pre-run cells.")
         elif action == "off":
-            self._is_autofix_active = False
-            self._unregister()
+            self.disable_autofix()
             logger.info("Auto-fix deactivated.")
         else:
             logger.info("Usage: %clautofix on or %clautofix off.")
 
-    def _execute(self, cell: str) -> None:
+    def enable_autofix(self) -> None:
+        self._is_autofix_active = True
+        self._register()
+
+    def disable_autofix(self) -> None:
+        self._is_autofix_active = False
+        self._unregister()
+
+    def _execute(self, cell: str) -> ExecutionResult | None:
         if self._is_processing:
-            return
+            return None
 
         if self.shell is None:
             raise RuntimeError("IPython shell is not initialized.")
@@ -87,7 +113,7 @@ class ColabLinterMagics(Magics):
             self._unregister()
 
         try:
-            self.shell.run_cell(cell, silent=False, store_history=False)
+            return self.shell.run_cell(cell, silent=False, store_history=False)
         finally:
             self._is_processing = False
             if self._is_autofix_active:
@@ -104,20 +130,26 @@ class ColabLinterMagics(Magics):
         ):
             return
 
-        if stripped_cell.startswith(("%", "!", "?")):
-            logger.info(
-                "Autofix skipped: System or Magic command detected. "
-                "To disable autofix, run: %clautofix off",
-            )
+        # Inline magics, shell escapes (e.g. `x = 1\n!ls` or `files = !ls`)
+        # and other non-Python lines make ruff fail to parse the cell.
+        # Skip them quietly instead of logging a formatter error on every run.
+        try:
+            ast.parse(stripped_cell)
+        except SyntaxError:
             return
 
         start_time = time.perf_counter()
-        fixed_code = cell_check_fix(stripped_cell)
-        if fixed_code is None:
-            logger.error("Linter check failed during auto-format.")
+        try:
+            fixed_code = cell_check_fix(stripped_cell)
+            if fixed_code is None:
+                logger.error("Linter check failed during auto-format.")
+                return
+
+            formatted_code = cell_format(fixed_code)
+        except RuffError as exc:
+            logger.error(f"Auto-format failed: {exc}")
             return
 
-        formatted_code = cell_format(fixed_code)
         if formatted_code is None:
             logger.error("Formatter failed during auto-format.")
             return

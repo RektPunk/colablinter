@@ -1,25 +1,54 @@
+import pytest
 from IPython.core.interactiveshell import InteractiveShell
 
-from colablinter import load_ipython_extension
+from colablinter import load_ipython_extension, unload_ipython_extension
+from colablinter.magics import ColabLinterMagics
 
 
-def test_load_ipython_extension(monkeypatch):
-    shell = InteractiveShell()
-    registered = False
-    clautofix_called = False
+@pytest.fixture
+def shell():
+    return InteractiveShell()
 
-    def mock_register_magics(magics_class):
-        nonlocal registered
-        registered = True
 
-    def mock_run_line_magic(name, value):
-        nonlocal clautofix_called
-        if name == "clautofix" and value == "on":
-            clautofix_called = True
-
-    monkeypatch.setattr(shell, "register_magics", mock_register_magics)
-    monkeypatch.setattr(shell, "run_line_magic", mock_run_line_magic)
-
+def test_load_ipython_extension(shell):
     load_ipython_extension(shell)
-    assert registered
-    assert clautofix_called
+    magics = shell.magics_manager.registry[ColabLinterMagics.__name__]
+
+    assert isinstance(magics, ColabLinterMagics)
+    assert magics._is_autofix_active is True
+    assert len(shell.events.callbacks["pre_run_cell"]) == 1
+
+
+def test_load_ipython_extension_is_idempotent(shell):
+    load_ipython_extension(shell)
+    load_ipython_extension(shell)
+
+    assert len(shell.events.callbacks["pre_run_cell"]) == 1
+
+
+def test_unload_ipython_extension(shell):
+    load_ipython_extension(shell)
+
+    assert len(shell.events.callbacks["pre_run_cell"]) == 1
+
+    unload_ipython_extension(shell)
+
+    assert len(shell.events.callbacks["pre_run_cell"]) == 0
+
+
+def test_unload_without_load_is_noop(shell):
+    unload_ipython_extension(shell)
+
+    assert len(shell.events.callbacks["pre_run_cell"]) == 0
+
+
+def test_shells_are_independent():
+    first = InteractiveShell()
+    second = InteractiveShell()
+
+    load_ipython_extension(first)
+    load_ipython_extension(second)
+    unload_ipython_extension(first)
+
+    assert len(first.events.callbacks["pre_run_cell"]) == 0
+    assert len(second.events.callbacks["pre_run_cell"]) == 1
