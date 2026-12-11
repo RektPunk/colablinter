@@ -1,6 +1,6 @@
 from IPython.core.interactiveshell import InteractiveShell
 
-from colablinter.logger import logger
+from colablinter.logger import logger as _logger
 from colablinter.magics import ColabLinterMagics
 
 
@@ -10,7 +10,7 @@ def load_ipython_extension(ipython: InteractiveShell) -> None:
     magics = ColabLinterMagics(shell=ipython)
     ipython.register_magics(magics)
     magics.enable_autofix()
-    logger.info("All commands registered.")
+    _logger.info("All commands registered.")
 
 
 def unload_ipython_extension(ipython: InteractiveShell) -> None:

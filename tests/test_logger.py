@@ -1,21 +1,30 @@
 import importlib
+import logging
 
-from loguru import logger as global_logger
+import colablinter.logger as logger_module
 
-logger_module = importlib.import_module("colablinter.logger")
-logger = logger_module.logger
+
+def reload_logger():
+    importlib.reload(logger_module)
+    return logger_module.logger
 
 
 def test_logger_prints_message_once(capsys):
+    logger = reload_logger()
+
     logger.info("hello once")
+    logger.success("done once")
 
     captured = capsys.readouterr()
     assert captured.out.count("hello once") == 1
+    assert captured.out.count("done once") == 1
     assert "hello once" not in captured.err
+    assert "done once" not in captured.err
 
 
 def test_reload_does_not_duplicate_output(capsys):
-    importlib.reload(logger_module)
+    reload_logger()
+    logger = reload_logger()
 
     logger.info("hello after reload")
 
@@ -26,7 +35,8 @@ def test_reload_does_not_duplicate_output(capsys):
 
 def test_multiple_reloads_do_not_duplicate_output(capsys):
     for _ in range(3):
-        importlib.reload(logger_module)
+        reload_logger()
+    logger = reload_logger()
 
     logger.info("multiple reloads")
 
@@ -35,53 +45,8 @@ def test_multiple_reloads_do_not_duplicate_output(capsys):
     assert "multiple reloads" not in captured.err
 
 
-def test_user_handlers_are_not_removed():
-    messages = []
-    handler_id = global_logger.add(
-        lambda message: messages.append(str(message)),
-        format="{message}",
-        level="INFO",
-    )
+def test_logger_class_is_not_changed_globally():
+    reload_logger()
 
-    try:
-        importlib.reload(logger_module)
-        global_logger.info("user message")
-
-        assert sum("user message" in msg for msg in messages) == 1
-    finally:
-        global_logger.remove(handler_id)
-
-
-def test_user_messages_are_redirected_to_stderr(capsys):
-    importlib.reload(logger_module)
-
-    global_logger.info("default output survives")
-
-    captured = capsys.readouterr()
-    assert "default output survives" in captured.err
-    assert "default output survives" not in captured.out
-
-
-def test_colablinter_messages_are_not_printed_to_stderr(capsys):
-    logger.info("only stdout")
-
-    captured = capsys.readouterr()
-    assert captured.out.count("only stdout") == 1
-    assert "only stdout" not in captured.err
-
-
-def test_custom_handlers_receive_colablinter_messages():
-    messages = []
-    handler_id = global_logger.add(
-        lambda message: messages.append(str(message)),
-        format="{message}",
-        level="INFO",
-    )
-
-    try:
-        logger.info("colablinter message")
-
-        assert len(messages) == 1
-        assert "colablinter message" in messages[0]
-    finally:
-        global_logger.remove(handler_id)
+    other = logging.getLogger("some.other.logger")
+    assert not isinstance(other, logger_module.ColabLinterLogger)

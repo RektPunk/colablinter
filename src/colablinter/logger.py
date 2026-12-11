@@ -1,52 +1,46 @@
-import contextlib
+import logging
+import os
 import sys
-from typing import Any
 
-from loguru import logger as _logger
+SUCCESS = 25
 
-# Preserve handler IDs across module reloads to avoid duplicate handlers.
-_DEFAULT_HANDLER_ID = globals().get("_DEFAULT_HANDLER_ID")
-_HANDLER_ID = globals().get("_HANDLER_ID")
-
-
-def _is_colablinter(record: Any) -> bool:
-    """Check whether a log record belongs to ColabLinter."""
-    return record["extra"].get("_colablinter", False)
-
-
-def _write_to_stdout(message: str) -> None:
-    sys.stdout.write(message)
+CYAN = "\033[36m"
+RESET = "\033[0m"
+COLORS = {
+    logging.DEBUG: "\033[90m",
+    SUCCESS: "\033[32m",
+    logging.WARNING: "\033[33m",
+    logging.ERROR: "\033[31m",
+    logging.CRITICAL: "\033[1;31m",
+}
 
 
-def _write_to_stderr(message: str) -> None:
-    sys.stderr.write(message)
+class ColabLinterLogger(logging.Logger):
+    def success(self, message: str) -> None:
+        self.log(SUCCESS, message)
 
 
-# Separate application logs from ColabLinter logs to prevent duplicate output.
-if _DEFAULT_HANDLER_ID is None:
-    try:
-        _logger.remove(0)
-    except ValueError:
-        # The user already replaced the default handler.
-        pass
-    else:
-        _DEFAULT_HANDLER_ID = _logger.add(
-            _write_to_stderr, filter=lambda record: not _is_colablinter(record)
-        )
+class ColoredFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        color = COLORS.get(record.levelno, "")
+        return f"{CYAN}[ColabLinter]{RESET} {color}{super().format(record)}{RESET}"
 
-# Remove the previous ColabLinter handler when the module is reloaded.
-if _HANDLER_ID is not None:
-    with contextlib.suppress(ValueError):
-        _logger.remove(_HANDLER_ID)
 
-# Route ColabLinter logs to stdout with a dedicated prefix and formatting.
-_HANDLER_ID = _logger.add(
-    _write_to_stdout,
-    format="<cyan><bold>[ColabLinter]</bold></cyan> <level>{message}</level>",
-    level="INFO",
-    colorize=True,
-    filter=_is_colablinter,
+class _StdoutHandler(logging.StreamHandler):
+    def emit(self, record: logging.LogRecord) -> None:
+        # Resolve sys.stdout at emit time so IPython's output capture works.
+        self.stream = sys.stdout
+        super().emit(record)
+
+
+logger = ColabLinterLogger("colablinter")
+logger.setLevel(logging.INFO)
+logger.propagate = False
+
+_handler = _StdoutHandler()
+_handler.setFormatter(
+    logging.Formatter("[ColabLinter] %(message)s")
+    if os.environ.get("NO_COLOR")
+    else ColoredFormatter()
 )
-
-# Bind a marker so ColabLinter logs can be distinguished from application logs.
-logger = _logger.bind(_colablinter=True)
+logger.addHandler(_handler)
