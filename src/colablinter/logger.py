@@ -1,7 +1,7 @@
 import contextlib
 import sys
+from typing import Any
 
-import loguru
 from loguru import logger as _logger
 
 # Preserve handler IDs across module reloads to avoid duplicate handlers.
@@ -9,7 +9,7 @@ _DEFAULT_HANDLER_ID = globals().get("_DEFAULT_HANDLER_ID")
 _HANDLER_ID = globals().get("_HANDLER_ID")
 
 
-def _is_colablinter(record: loguru.Record) -> bool:
+def _is_colablinter(record: Any) -> bool:
     """Check whether a log record belongs to ColabLinter."""
     return record["extra"].get("_colablinter", False)
 
