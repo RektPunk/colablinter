@@ -44,11 +44,7 @@ class ColabLinterMagics(Magics):
 
         result = self._execute(stripped_cell)
         duration = time.perf_counter() - start_time
-        if result is not None and result.success:
-            if msg is not None:
-                logger.success(f"✔ {msg} ({duration:.3f}s)")
-        else:
-            logger.warning("Cell execution failed; see the traceback above.")
+        self._log_execution_result(result, msg, duration)
 
     @cell_magic
     def clunsafefix(self, line: str, cell: str) -> None:
@@ -77,11 +73,7 @@ class ColabLinterMagics(Magics):
         result = self._execute(code)
         self.shell.set_next_input(code, replace=True)
         duration = time.perf_counter() - start_time
-        if result is not None and result.success:
-            if msg is not None:
-                logger.success(f"✔ {msg} ({duration:.3f}s)")
-        else:
-            logger.warning("Cell execution failed; see the traceback above.")
+        self._log_execution_result(result, msg, duration)
 
     @line_magic
     def clautofix(self, line: str) -> None:
@@ -169,13 +161,23 @@ class ColabLinterMagics(Magics):
 
         # Remove existing registrations first to prevent duplicate callbacks.
         self._unregister()
-        with contextlib.suppress(Exception):
-            self.shell.events.register("pre_run_cell", self._autofix)
+        self.shell.events.register("pre_run_cell", self._autofix)
 
     def _unregister(self) -> None:
         if self.shell is None:
             raise RuntimeError("IPython shell is not initialized.")
 
         # Ignore errors when the callback is not currently registered.
-        with contextlib.suppress(Exception):
+        with contextlib.suppress(ValueError):
             self.shell.events.unregister("pre_run_cell", self._autofix)
+
+    def _log_execution_result(
+        self,
+        result: ExecutionResult | None,
+        message: str | None,
+        duration: float,
+    ) -> None:
+        if result is None or not result.success:
+            logger.warning("Cell execution failed; see the traceback above.")
+        elif message is not None:
+            logger.success(f"✔ {message} ({duration:.3f}s)")
