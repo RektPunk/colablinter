@@ -16,12 +16,7 @@ CELL_CHECK_UNSAFE_FIX_COMMAND = [
     "--unsafe-fixes",
     *CELL_CHECK_OPTIONS,
 ]
-CELL_FORMAT_COMMAND = [
-    "ruff",
-    "format",
-    "--stdin-filename=cell",
-    "-",
-]
+CELL_FORMAT_COMMAND = ["ruff", "format", "--stdin-filename=cell", "-"]
 
 
 class RuffError(RuntimeError):

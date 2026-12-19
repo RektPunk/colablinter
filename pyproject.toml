@@ -1,6 +1,6 @@
 [project]
 name = "colablinter"
-version = "0.4.7"
+version = "0.4.8"
 description = "Linting and formatting Python code in Google Colab."
 readme = "README.md"
 authors = [{ name = "RektPunk", email = "rektpunk@gmail.com" }]

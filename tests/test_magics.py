@@ -151,7 +151,9 @@ def test_autofix_formatter_failure_does_not_crash(magics, monkeypatch):
 
     next_inputs = []
     monkeypatch.setattr(
-        magics.shell, "set_next_input", lambda code, replace: next_inputs.append(code)
+        magics.shell,
+        "set_next_input",
+        lambda code, replace: next_inputs.append(code),
     )
 
     errors = []
@@ -177,7 +179,9 @@ def test_autofix_formatter_failure_does_not_crash(magics, monkeypatch):
 def test_autofix_skips_non_python_cells(magics, monkeypatch, cell):
     next_inputs = []
     monkeypatch.setattr(
-        magics.shell, "set_next_input", lambda code, replace: next_inputs.append(code)
+        magics.shell,
+        "set_next_input",
+        lambda code, replace: next_inputs.append(code),
     )
 
     errors = []
@@ -201,7 +205,9 @@ def test_clunsafefix_integration(magics, monkeypatch):
 
     next_inputs = []
     monkeypatch.setattr(
-        magics.shell, "set_next_input", lambda code, replace: next_inputs.append(code)
+        magics.shell,
+        "set_next_input",
+        lambda code, replace: next_inputs.append(code),
     )
 
     magics.clunsafefix("", "x is 'a'")
@@ -222,7 +228,9 @@ def test_clautofix_toggle(magics, monkeypatch):
 def test_autofix_event_integration(magics, monkeypatch):
     next_inputs = []
     monkeypatch.setattr(
-        magics.shell, "set_next_input", lambda code, replace: next_inputs.append(code)
+        magics.shell,
+        "set_next_input",
+        lambda code, replace: next_inputs.append(code),
     )
 
     magics.clautofix("on")
@@ -254,10 +262,7 @@ def test_execute_resets_processing_after_exception(magics, monkeypatch):
 
 
 def test_autofix_returns_early_when_no_fixes(magics, monkeypatch):
-    monkeypatch.setattr(
-        "colablinter.magics.cell_check_fix",
-        lambda cell: None,
-    )
+    monkeypatch.setattr("colablinter.magics.cell_check_fix", lambda cell: None)
     formatter_called = False
 
     def format_cell(cell):
@@ -272,3 +277,140 @@ def test_autofix_returns_early_when_no_fixes(magics, monkeypatch):
 
     assert formatter_called is False
     assert errors
+
+
+def test_execute_restores_autofix_callback(magics, monkeypatch):
+    events = magics.shell.events
+    registered = []
+    unregistered = []
+
+    monkeypatch.setattr(
+        events,
+        "register",
+        lambda event, callback: registered.append((event, callback)),
+    )
+    monkeypatch.setattr(
+        events,
+        "unregister",
+        lambda event, callback: unregistered.append((event, callback)),
+    )
+    monkeypatch.setattr(
+        magics.shell,
+        "run_cell",
+        lambda cell, **kwargs: SimpleNamespace(success=True),
+    )
+
+    magics._execute("x = 1")
+    assert unregistered == [
+        ("pre_run_cell", magics._autofix),
+        ("pre_run_cell", magics._autofix),
+    ]
+    assert registered == [("pre_run_cell", magics._autofix)]
+    assert magics._is_processing is False
+
+
+def test_execute_restores_autofix_callback_after_exception(magics, monkeypatch):
+    events = magics.shell.events
+    registered = []
+    unregistered = []
+
+    monkeypatch.setattr(
+        events,
+        "register",
+        lambda event, callback: registered.append(callback),
+    )
+    monkeypatch.setattr(
+        events,
+        "unregister",
+        lambda event, callback: unregistered.append(callback),
+    )
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("execution failed")
+
+    monkeypatch.setattr(magics.shell, "run_cell", boom)
+
+    with pytest.raises(RuntimeError):
+        magics._execute("x = 1")
+
+    assert unregistered == [magics._autofix, magics._autofix]
+    assert registered == [magics._autofix]
+    assert magics._is_processing is False
+
+
+def test_execute_does_not_register_callback_when_disabled(magics, monkeypatch):
+    magics.disable_autofix()
+
+    registered = []
+    unregistered = []
+
+    monkeypatch.setattr(
+        magics.shell.events,
+        "register",
+        lambda *args: registered.append(args),
+    )
+    monkeypatch.setattr(
+        magics.shell.events,
+        "unregister",
+        lambda *args: unregistered.append(args),
+    )
+    monkeypatch.setattr(
+        magics.shell,
+        "run_cell",
+        lambda cell, **kwargs: SimpleNamespace(success=True),
+    )
+
+    magics._execute("x = 1")
+
+    assert registered == []
+    assert unregistered == []
+
+
+def test_autofix_does_not_update_unchanged_cell(magics, monkeypatch):
+    monkeypatch.setattr(
+        "colablinter.magics.cell_check_fix",
+        lambda cell: cell,
+    )
+    monkeypatch.setattr(
+        "colablinter.magics.cell_format",
+        lambda cell: cell,
+    )
+
+    next_inputs = []
+    monkeypatch.setattr(
+        magics.shell,
+        "set_next_input",
+        lambda code, replace: next_inputs.append(code),
+    )
+
+    magics._autofix(ExecutionInfo("x = 1", False, False, True, "cell_id"))
+
+    assert next_inputs == []
+
+
+def test_autofix_skips_processing_cell(magics, monkeypatch):
+    magics._is_processing = True
+
+    called = False
+
+    def check_fix(cell):
+        nonlocal called
+        called = True
+        return cell
+
+    monkeypatch.setattr("colablinter.magics.cell_check_fix", check_fix)
+
+    magics._autofix(ExecutionInfo("x = 1", False, False, True, "cell_id"))
+
+    assert called is False
+
+
+@pytest.mark.parametrize("magic", ["clcheck", "clunsafefix"])
+def test_magics_skip_empty_cells(magics, monkeypatch, magic):
+    monkeypatch.setattr(
+        magics.shell,
+        "run_cell",
+        lambda *args, **kwargs: pytest.fail("run_cell should not be called"),
+    )
+
+    getattr(magics, magic)("", "  \n\t")

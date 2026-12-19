@@ -11,9 +11,8 @@ repos:
       - id: check-merge-conflict
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.8
     hooks:
       - id: ruff-check
-        name: ruff check fix
-        args: [--select, "B,E,F,I,UP,SIM", --fix, --ignore, E501]
+        args: [--fix]
       - id: ruff-format

@@ -28,8 +28,14 @@ class ColabLinterMagics(Magics):
         if self._is_processing:
             return
 
+        if self.shell is None:
+            raise RuntimeError("IPython shell is not initialized.")
+
         start_time = time.perf_counter()
         stripped_cell = cell.strip()
+        if not stripped_cell:
+            return
+
         msg = None
         try:
             report = cell_check(stripped_cell)
@@ -57,6 +63,9 @@ class ColabLinterMagics(Magics):
 
         start_time = time.perf_counter()
         stripped_cell = cell.strip()
+        if not stripped_cell:
+            return
+
         code = stripped_cell
         msg = None
         try:
