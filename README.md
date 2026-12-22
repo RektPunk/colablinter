@@ -1,6 +1,4 @@
-<div style="text-align: center;">
-  <img src="https://capsule-render.vercel.app/api?type=transparent&fontColor=0047AB&text=colablinter&height=120&fontSize=90"/>
-</div>
+# colablinter
 
 **`colablinter`** is an **IPython magic command extension** for Jupyter and Google Colab notebooks. It integrates the fast Python linter and formatter **`ruff`** to check code quality and format code directly within notebook cells. It supports cell-by-cell linting and automatic formatting with simple magic commands. Try it here: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/RektPunk/colablinter/blob/main/examples/notebook.ipynb)
 
